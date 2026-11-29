@@ -180,26 +180,30 @@ def download(url, directory):
 def read_guide(path, wanted, seen):
     """Stream an XMLTV file, keeping the wanted channels not already in seen.
 
+    A cut-off or corrupt file keeps whatever was read before the damage.
     Returns ({output id: icon url}, {output id: [programme xml strings]}).
     """
     icons, listings, ids = {}, {}, {}
-    with gzip.open(path, "rb") as stream:
-        for _, element in ET.iterparse(stream, events=("end",)):
-            if element.tag == "channel":
-                names = [(n.text or "").strip() for n in element.findall("display-name")]
-                out_id = next((wanted[n][0] for n in names if n in wanted), None)
-                if out_id and out_id not in seen and out_id not in icons:
-                    ids[element.get("id")] = out_id
-                    icon = element.find("icon")
-                    icons[out_id] = icon.get("src", "") if icon is not None else ""
-                element.clear()
-            elif element.tag == "programme":
-                out_id = ids.get(element.get("channel"))
-                if out_id:
-                    element.set("channel", out_id)
-                    listings.setdefault(out_id, []).append(ET.tostring(element, encoding="unicode").strip())
-                element.clear()
-    return icons, listings
+    try:
+        with gzip.open(path, "rb") as stream:
+            for _, element in ET.iterparse(stream, events=("end",)):
+                if element.tag == "channel":
+                    names = [(n.text or "").strip() for n in element.findall("display-name")]
+                    out_id = next((wanted[n][0] for n in names if n in wanted), None)
+                    if out_id and out_id not in seen and out_id not in icons:
+                        ids[element.get("id")] = out_id
+                        icon = element.find("icon")
+                        icons[out_id] = icon.get("src", "") if icon is not None else ""
+                    element.clear()
+                elif element.tag == "programme":
+                    out_id = ids.get(element.get("channel"))
+                    if out_id:
+                        element.set("channel", out_id)
+                        listings.setdefault(out_id, []).append(ET.tostring(element, encoding="unicode").strip())
+                    element.clear()
+    except (ET.ParseError, OSError, EOFError) as error:
+        print(f"Warning: {os.path.basename(path)} is incomplete ({error}); keeping what was read", file=sys.stderr)
+    return {out_id: icons[out_id] for out_id in listings}, listings
 
 
 def write_guide(path, channels, icons, listings):
@@ -224,15 +228,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default="epg.xml.gz")
     parser.add_argument("--source", action="append", help="use this local XMLTV .gz instead of downloading")
+    parser.add_argument("--previous", help="last published guide; fills channels the sources are missing")
     args = parser.parse_args()
 
     wanted = wanted_channels()
     icons, listings = {}, {}
     with tempfile.TemporaryDirectory() as work:
         for source in args.source or [download(url, work) for url in SOURCE_URLS]:
-            new_icons, new_listings = read_guide(source, wanted, icons)
+            new_icons, new_listings = read_guide(source, wanted, listings)
             icons.update(new_icons)
             listings.update(new_listings)
+
+    if args.previous and os.path.exists(args.previous):
+        old_icons, old_listings = read_guide(args.previous, wanted, listings)
+        if old_listings:
+            print(f"Kept previous listings for {len(old_listings)} channels", file=sys.stderr)
+        icons.update(old_icons)
+        listings.update(old_listings)
 
     channels = [(out_id, names) for out_id, names in wanted.values() if out_id in listings]
     for station, extra_id in PROVIDER_IDS.items():

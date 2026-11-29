@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 build_epg.py --output epg.xml.gz
+      # Yesterday's guide fills in any channels a broken source file is missing.
+      - run: curl -fsSL -o previous.xml.gz "https://raw.githubusercontent.com/${{ github.repository }}/guide/epg.xml.gz" || true
+      - run: python3 build_epg.py --output epg.xml.gz --previous previous.xml.gz
       # The guide lives on its own one-commit branch so the repo doesn't grow every day.
       - name: Publish to the guide branch
         run: |
