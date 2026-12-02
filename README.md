@@ -30,6 +30,12 @@ Match these in your playlist's `tvg-id` for automatic mapping:
 - National channels use the name: `ESPN.us`, `TNT.us`
 - West feeds add `West`: `TNT.West.us`
 
+## Provider channel names
+
+`provider_channels.tsv` lists provider tvg-ids and channel names (such as `AT&T: ESPN ᴿᴬᵂ`)
+next to the guide channel they carry. The guide lists those channels again under each name,
+so a playlist whose channels have no matching tvg-id still maps automatically.
+
 ## Change the channels
 
 Edit `LA_LOCALS`, `LA_REGIONAL` or `NATIONAL` in `build_epg.py`. Names must match the source

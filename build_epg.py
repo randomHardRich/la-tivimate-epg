@@ -54,8 +54,14 @@ LA_LOCALS = [
     ("KPOM-CD", "KPOM Los Angeles", []),
 ]
 
-# Playlist tvg-ids that don't match ours; each station is listed again under that id.
-PROVIDER_IDS = {"KCOP-DT": "MYTV LOS ANGELES CA KCOP"}
+# Provider tvg-ids and channel names that don't match ours; each channel is listed again under them.
+PROVIDER_CHANNELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "provider_channels.tsv")
+
+
+def provider_aliases():
+    """Return [(provider name, guide channel id)] from provider_channels.tsv."""
+    with open(PROVIDER_CHANNELS, encoding="utf-8") as lines:
+        return [tuple(line.rstrip("\n").split("\t")) for line in lines if line.strip() and not line.startswith("#")]
 
 # LA-area cable and sports channels, by their exact name in the source guide.
 LA_REGIONAL = {
@@ -247,10 +253,9 @@ def main():
         listings.update(old_listings)
 
     channels = [(out_id, names) for out_id, names in wanted.values() if out_id in listings]
-    for station, extra_id in PROVIDER_IDS.items():
-        out_id, names = wanted[station]
+    for extra_id, out_id in provider_aliases():
         if out_id in listings:
-            channels.append((extra_id, names))
+            channels.append((extra_id, [extra_id]))
             icons[extra_id] = icons.get(out_id, "")
             listings[extra_id] = [
                 p.replace(f'channel="{out_id}"', f"channel={quoteattr(extra_id)}", 1) for p in listings[out_id]
